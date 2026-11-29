@@ -344,7 +344,7 @@ select[data-sel="r"]{flex:1 1 100%}   /* 라운드 선택칸이 잘리던 것: �
 <main id="v"></main></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js" integrity="sha384-GFr3yTh5lJznCbZfpTtXnwboFsxqtTQoeTZCRHhE0579KrRmlCzen5AA8ohaB5ug" crossorigin="anonymous"></script>
 <script>
-const K='futsal-team-v2',DUE=20000,VER='11/15 19:03';   // VER은 배포할 때 배포 시각으로 바뀐다 (캐시 때문에 옛 화면이 보이는지 확인용)
+const K='futsal-team-v2',DUE=20000,VER='11/29 20:26';   // VER은 배포할 때 배포 시각으로 바뀐다 (캐시 때문에 옛 화면이 보이는지 확인용)
 const today=()=>new Date().toLocaleDateString('sv-SE');   // 한국 날짜. UTC로 재면 일요일 아침이 전날로 나온다
 // 일정 [날짜, 투표 인원]: 운영자 탭 > 일정에서 넣는다. 아래는 저장소에 일정이 아직 없을 때 쓰는 처음 값
 const SCHED0=[['2026-11-01',7],['2026-11-08',5],['2026-11-15',8],['2026-11-22',6],['2026-11-29',5]];
@@ -366,20 +366,20 @@ function rowOk(d){const ok=(...a)=>!a.flat(9).some(bad),v=d.votes||{},pl=d.plab|
   return ok(d.players.map(p=>[p.id,p.no??'']),Object.keys(v),Object.values(v),Object.keys(pl),Object.values(pl).map(Object.keys),(d.sched||[]).map(x=>x[0]),Object.keys(d.info||{}),
     d.seasons.map(q=>[q.id,q.teams.map(t=>t.ids),Object.keys(q.base.p),q.rounds.map(r=>[r.id,r.date,r.att,r.games.map(g=>g.map(x=>[x.p,x.a,x.og||'']))])]))}
 const pubOf=()=>({players:S.players,seasons:S.seasons,votes:S.votes,plab:S.plab,sched:S.sched||null,info:S.info,infoDef:S.infoDef||null});
-const prvOf=()=>({dues:S.dues,acct:S.acct||''});
+const prvOf=()=>({dues:S.dues,acct:S.acct||'',asof:S.duesAsOf||''});   // asof = 입금 내역을 여기 날짜까지 반영함
 const setNet=t=>{net=t;const e=$('#st');if(e)e.textContent=t};
 function applyRow(id,d){
   if(id===1){let ok=!!d.players;if(ok)try{ok=rowOk(d)}catch(e){ok=false}
     if(!ok){REMOTE_EMPTY=true;REV[1]=d.rev||0;return}   // 비었거나 올바르지 않은 기록: 화면에 쓰지 않고, 운영자가 백업으로 되돌릴 수 있게 둔다
     REMOTE_EMPTY=false;Object.assign(S,{players:d.players,seasons:d.seasons||[],votes:d.votes||{},plab:d.plab||{},sched:d.sched||undefined,info:d.info||{},infoDef:d.infoDef||undefined});
     if(!S.seasons.some(s=>s.id===S.sid))S.sid=S.seasons.at(-1)?.id}
-  else{P2=true;if(!('dues' in d))return;S.dues=d.dues||{};S.acct=d.acct||''}
+  else{P2=true;if(!('dues' in d))return;S.dues=d.dues||{};S.acct=d.acct||'';S.duesAsOf=d.asof||''}
   REV[id]=d.rev||0;LAST[id]=JSON.stringify(id===1?pubOf():prvOf())}
 async function loadRemote(){if(!sb)return;
   try{const {data:{session}}=await sb.auth.getSession();OP=!!session;P2=false;   // 2번 칸을 다시 읽기 전에는 회비를 저장하지 않는다
     const r1=await sb.from('club').select('data').eq('id',1).single();if(r1.error)throw r1.error;applyRow(1,r1.data.data);
     if(OP){const r2=await sb.from('club').select('data').eq('id',2).single();if(r2.error)throw r2.error;applyRow(2,r2.data.data)}
-    else{S.dues={};S.acct=''}
+    else{S.dues={};S.acct='';S.duesAsOf=''}
     READY=true;setNet(OP?'저장됨':'')}
   catch(e){setNet('연결 오류: '+(e.message||e))}
   render()}
@@ -403,7 +403,7 @@ async function doLogin(){const email=$('#le').value.trim(),password=$('#lp').val
   const {error}=await sb.auth.signInWithPassword({email,password});
   if(error){loginErr='로그인 실패: 이메일과 비밀번호를 확인해 주세요';render();return}
   tab='o';await loadRemote()}
-async function doLogout(){await sb.auth.signOut();OP=false;P2=false;S.dues={};S.acct='';try{localStorage.removeItem(K)}catch(e){}tab='c';await loadRemote()}
+async function doLogout(){await sb.auth.signOut();OP=false;P2=false;S.dues={};S.acct='';S.duesAsOf='';try{localStorage.removeItem(K)}catch(e){}tab='c';await loadRemote()}
 // 다른 사람이 고친 내용을 45초마다 확인 (입력 중이거나 저장 대기 중이면 건너뜀)
 setInterval(async()=>{if(!sb||document.hidden||tm1||!READY)return;const a=document.activeElement;
   if(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))return;
@@ -535,6 +535,7 @@ document.onchange=e=>{const t=e.target,d=t.dataset;
   if(d.sel==='s'){S.sid=t.value;S.rid=null}
   else if(d.sel==='r'){if(t.value.startsWith('d:'))roundFor(t.value.slice(2));else if(t.value)S.rid=t.value}
   else if(t.id==='acct')S.acct=t.value.trim();
+  else if(t.id==='asof')S.duesAsOf=/^\d{4}-\d{2}-\d{2}$/.test(t.value)?t.value:'';
   else if(d.vi){const [dt,k]=d.vi.split('|');S.info[dt]={...infoOf(dt),[k]:t.value.trim()};S.infoDef=S.info[dt]}
   else if(d.ini!==undefined){const q=t.value.trim().toUpperCase().replace(/[^A-Z]/g,'').slice(0,2);pl(d.ini).ini=q||undefined}
   else if(d.tm!==undefined){const s=se();s.teams.forEach(x=>x.ids=x.ids.filter(i=>i!==d.tm));
@@ -721,7 +722,8 @@ function unpaidOf(id){const first=Object.keys(S.dues).filter(k=>S.dues[k][id]).s
 // 카톡에 붙여넣을 미입금 안내 문구
 function dunMsg(late){const d=new Date(),ty=String(d.getFullYear()),
   lab=k=>(k.slice(0,4)!==ty?k.slice(2,4)+'년 ':'')+(+k.slice(5))+'월';
-  return `안녕하세요~! 😊 ${d.getMonth()+1}/${d.getDate()} 기준 회비 미입금 현황 공유드립니다 💰\n확인 한번 부탁드리겠습니다! 🙏\n\n`
+  const ao=S.duesAsOf&&S.duesAsOf.split('-').map(Number),when=ao?`${ao[1]}/${ao[2]} 입금분까지 반영한`:`${d.getMonth()+1}/${d.getDate()} 기준`;
+  return `안녕하세요~! 😊 ${when} 회비 미입금 현황 공유드립니다 💰\n확인 한번 부탁드리겠습니다! 🙏\n\n`
    +late.map(([p,ks])=>`▪ ${p.name} : ${ks.map(lab).join(', ')} = ${(ks.length*DUE).toLocaleString()}원`).join('\n')
    +`\n\n💡 월 회비 ${DUE.toLocaleString()}원`+(S.acct?`\n🏦 입금계좌 : ${S.acct}`:'')
    +`\n\n혹시 안 맞는 부분 있으시면 제가 착오했을 수도 있으니 언제든 말씀해주세요-! 🙇\n입금하시면 바로 반영하겠습니다. 감사합니다! 🙌`}
@@ -731,7 +733,9 @@ function vDues(){const mem=S.players.filter(p=>p.m),nowK=today().slice(0,7);
   // 참여 중인 전원이 낸 달은 기본으로 가린다
   const full=all.filter(k=>mem.length&&mem.every(p=>S.dues[k]?.[p.id])),ks=duesAll?all:all.filter(k=>!full.includes(k));
   const late=mem.map(p=>[p,unpaidOf(p.id)]).filter(x=>x[1].length);
-  return `<div class="card"><h2>미입금 (첫 입금 이후 ~ 이번 달, 월 ${DUE.toLocaleString()}원)</h2>
+  const ao=S.duesAsOf&&S.duesAsOf.split('-').map(Number),stale=S.duesAsOf&&S.duesAsOf<today();
+  return `<div class="card"><h2>입금 내역 반영</h2><div class="row" style="margin:0"><input type="date" id="asof" aria-label="입금 내역 반영 기준일" value="${esc(S.duesAsOf||'')}" style="flex:none;min-width:160px"><span class="${S.duesAsOf?'pos':'neg'}" style="font-weight:700">${ao?`${ao[1]}/${ao[2]}까지 반영됨`:'날짜를 정해 주세요'}</span></div><div class="mut" style="margin-top:6px">통장 입금 내역을 어디까지 체크했는지 적어 두세요. ${stale?'이 날짜 이후 입금은 아직 반영 전이에요.':''}</div></div>
+  <div class="card"><h2>미입금 (첫 입금 이후 ~ 이번 달, 월 ${DUE.toLocaleString()}원)</h2>
     ${late.length?late.map(([p,ks])=>`<span class="neg"><b>${esc(p.name)}</b> ${(ks.length*DUE).toLocaleString()}원</span>`).join(' · '):'<span class="pos">미입금 없음</span>'}
     ${late.length?`<h2 style="margin-top:14px">카톡 문구</h2>
     <textarea id="msg" readonly rows="${late.length+8}" style="width:100%;font:inherit;border:1px solid var(--line);border-radius:8px;padding:8px;background:var(--card);color:inherit">${esc(dunMsg(late))}</textarea>
@@ -924,7 +928,7 @@ function render(){
   const nx=sched().filter(([d])=>d>=today()).sort()[0],late=S.players.filter(p=>p.m&&unpaidOf(p.id).length).length;
   const cr=se()&&curRound(se());
   const sub={h:se()?.name||'',g:cr?`${cr.date.slice(5).replace('-','/')} · 출석 ${cr.att.length}명 · ${isFree(cr)?'자유경기 · 리그 승패 미반영':'리그'}`:'',c:nx?`다음 경기 ${nx[0].slice(5).replace('-','/')} · 투표 ${nx[1]}명 · ${guide(nx[1])[1]}`:'',
-    n:'유니폼 주문용 · 한 번호는 한 명만',o:opsTab==='d'?(late?`회비 미입금 ${late}명 · 월 ${DUE.toLocaleString()}원`:'회비 미입금 없음'):''}[tab]||'';
+    n:'유니폼 주문용 · 한 번호는 한 명만',o:opsTab==='d'?(late?`회비 미입금 ${late}명 · 월 ${DUE.toLocaleString()}원`+(S.duesAsOf?` · ${+S.duesAsOf.slice(5,7)}/${+S.duesAsOf.slice(8)}까지 반영`:''):'회비 미입금 없음'):''}[tab]||'';
   const sx=$('.sc')?.scrollLeft;
   const sn=(se()?.name||'AJ UTD').match(/^(\d{4})\s*(.*)$/);   // 홈 제목: 시즌 이름을 크게 (연도는 라임색 숫자)
   const head=tab==='h'?`<h1 class="ssn">${sn?`<b>${sn[1]}</b><span>${esc(sn[2])}</span>`:`<span>${esc(se()?.name||'AJ UTD')}</span>`}<small>SEASON</small></h1>`:`<h1>${T[tab]}</h1><p class="sub">${esc(sub)}</p>`;
