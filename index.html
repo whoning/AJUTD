@@ -352,7 +352,7 @@ select[data-sel="r"]{flex:1 1 100%}   /* 라운드 선택칸이 잘리던 것: �
 <main id="v"></main></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js" integrity="sha384-GFr3yTh5lJznCbZfpTtXnwboFsxqtTQoeTZCRHhE0579KrRmlCzen5AA8ohaB5ug" crossorigin="anonymous"></script>
 <script>
-const K='futsal-team-v2',DUE=20000,VER='11/29 20:38';   // VER은 배포할 때 배포 시각으로 바뀐다 (캐시 때문에 옛 화면이 보이는지 확인용)
+const K='futsal-team-v2',DUE=20000,VER='11/29 20:44';   // VER은 배포할 때 배포 시각으로 바뀐다 (캐시 때문에 옛 화면이 보이는지 확인용)
 const today=()=>new Date().toLocaleDateString('sv-SE');   // 한국 날짜. UTC로 재면 일요일 아침이 전날로 나온다
 // 일정 [날짜, 투표 인원]: 운영자 탭 > 일정에서 넣는다. 아래는 저장소에 일정이 아직 없을 때 쓰는 처음 값
 const SCHED0=[['2026-11-01',7],['2026-11-08',5],['2026-11-15',8],['2026-11-22',6],['2026-11-29',5]];
@@ -363,9 +363,10 @@ const sched=()=>S.sched||SCHED0;
 const save=()=>{try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}sync()};
 // ── 클라우드 (Supabase): 1번 칸 = 공개(명단·경기·일정), 2번 칸 = 운영자만(회비·계좌) ──
 const SB_URL='https://vxmhkdjegbrpxhaocdcf.supabase.co',SB_KEY='sb_publishable_ZlgsGjjp43hvqEJzqGjROg_2SoArD2X';
-// 로그인은 그 탭을 닫으면 풀린다(sessionStorage). 예전에 기기에 남겨 둔 로그인 정보는 지운다
-let SS;try{SS=window.sessionStorage;localStorage.removeItem('sb-vxmhkdjegbrpxhaocdcf-auth-token')}catch(e){}
-const sb=window.supabase?.createClient(SB_URL,SB_KEY,SS?{auth:{storage:SS}}:undefined)||null;   // 불러오지 못하면 이 기기에서만 쓰는 모드
+// 운영자 로그인은 메모리에만 둔다: 새로고침하거나 탭을 닫으면 바로 잠긴다 (예전에 브라우저에 남겨 둔 로그인 정보도 지운다)
+const AUTH_KEY='sb-vxmhkdjegbrpxhaocdcf-auth-token',MEM={},memStore={getItem:k=>k in MEM?MEM[k]:null,setItem:(k,v)=>{MEM[k]=v},removeItem:k=>{delete MEM[k]}};
+try{localStorage.removeItem(AUTH_KEY);sessionStorage.removeItem(AUTH_KEY)}catch(e){}
+const sb=window.supabase?.createClient(SB_URL,SB_KEY,{auth:{storage:memStore}})||null;   // 불러오지 못하면 이 기기에서만 쓰는 모드
 let OP=!sb,READY=!sb,REMOTE_EMPTY=false,okMig=false,P2=!sb,net='',loginErr='',tm1=null,PEND=null;
 const REV={1:0,2:0},LAST={};
 // 공개 칸은 누구나 쓸 수 있어서, 아이디·날짜에 HTML을 깨는 글자(< > " ' & `)가 있으면 거른다 (HTML에 그대로 들어가므로). 예전 시즌 아이디에 한글·공백이 있어 글자 종류는 막지 않는다
